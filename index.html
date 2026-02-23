@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>拼豆图纸镜像工具for七卡瓦</title>
+  <!-- 引入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 引入 React 和 ReactDOM -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <!-- 引入 Babel 以解析 JSX -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    // 画布预览组件
+    const PreviewCanvas = ({ data, title }) => {
+      const canvasRef = useRef(null);
+
+      useEffect(() => {
+        if (!canvasRef.current || !data || data.length === 0) return;
+
+        const canvas = canvasRef.current;
+        const ctx = canvas.getContext('2d');
+        
+        // 清除之前的画布
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const rows = data.length;
+        let cols = 0;
+        for (let r = 0; r < rows; r++) {
+          if (data[r].length > cols) cols = data[r].length;
+        }
+
+        if (cols === 0) return;
+
+        // 设置每个像素块的绘制大小
+        const cellSize = 10;
+        canvas.width = cols * cellSize;
+        canvas.height = rows * cellSize;
+
+        // 绘制像素
+        for (let y = 0; y < rows; y++) {
+          for (let x = 0; x < data[y].length; x++) {
+            const color = data[y][x]?.trim();
+            
+            if (color === 'TRANSPARENT' || !color) {
+              // 绘制透明背景的网格
+              ctx.fillStyle = '#f8fafc';
+              ctx.fillRect(x * cellSize, y * cellSize, cellSize, cellSize);
+            } else {
+              // 绘制实色
+              ctx.fillStyle = color;
+              ctx.fillRect(x * cellSize, y * cellSize, cellSize, cellSize);
+              // 给豆子画一个微微的边框增加质感
+              ctx.strokeStyle = 'rgba(0,0,0,0.1)';
+              ctx.lineWidth = 0.5;
+              ctx.strokeRect(x * cellSize, y * cellSize, cellSize, cellSize);
+            }
+          }
+        }
+      }, [data]);
+
+      return (
+        <div className="flex flex-col items-center w-full bg-white p-4 rounded-3xl shadow-sm border border-slate-100">
+          <h3 className="text-lg font-semibold text-slate-700 mb-4 px-4 py-1 bg-slate-100 rounded-full">{title}</h3>
+          <div className="w-full overflow-auto flex justify-center bg-slate-50 rounded-2xl p-4 border border-slate-200">
+            {data ? (
+              <canvas
+                ref={canvasRef}
+                className="max-w-full h-auto bg-transparent rounded shadow-sm"
+                style={{ imageRendering: 'pixelated' }}
+              />
+            ) : (
+              <div className="h-48 flex items-center justify-center text-slate-400 text-sm">
+                暂无图纸数据
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    };
+
+    // 主应用组件
+    function App() {
+      const [originalData, setOriginalData] = useState(null);
+      const [mirroredData, setMirroredData] = useState(null);
+      const [originalFileName, setOriginalFileName] = useState('');
+
+      // 处理文件上传
+      const handleFileUpload = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        setOriginalFileName(file.name);
+
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          const text = event.target.result;
+          
+          // 解析CSV
+          const rows = text.split('\n').filter(row => row.trim() !== ''); // 过滤空行
+          const parsedData = rows.map(row => row.split(','));
+          
+          setOriginalData(parsedData);
+
+          // 左右镜像处理 (每一行反转)
+          const mirrored = parsedData.map(row => [...row].reverse());
+          setMirroredData(mirrored);
+        };
+        reader.readAsText(file);
+      };
+
+      // 处理文件下载
+      const handleDownload = () => {
+        if (!mirroredData) return;
+
+        // 将二维数组重新组合为CSV文本
+        const csvContent = mirroredData.map(row => row.join(',')).join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        
+        // 生成下载链接并触发下载
+        const link = document.createElement('a');
+        link.href = url;
+        
+        // 处理文件名
+        const newFileName = originalFileName.replace('.csv', '') + '_镜像.csv';
+        link.setAttribute('download', newFileName);
+        
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      };
+
+      return (
+        <div className="min-h-screen py-10 px-4 flex flex-col items-center">
+          
+          {/* 头部标题区 */}
+          <div className="text-center mb-10 mt-4">
+            <h1 className="text-4xl md:text-5xl font-extrabold tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-red-400 via-yellow-400 to-blue-500 pb-2">
+              拼豆图纸镜像工具for七卡瓦
+            </h1>
+            <p className="text-slate-500 mt-2">上传您的拼豆CSV图纸，一键生成并预览左右镜像版本</p>
+          </div>
+
+          <div className="w-full max-w-6xl flex flex-col gap-8">
+            
+            {/* 上半部分：操作区 */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              
+              {/* 左侧：上传区 */}
+              <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-slate-100 flex flex-col items-center justify-center min-h-[250px] transition-all hover:shadow-md">
+                <div className="w-16 h-16 bg-gradient-to-tr from-blue-100 to-purple-100 text-blue-500 rounded-full flex items-center justify-center mb-4 shadow-inner">
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                  </svg>
+                </div>
+                <h2 className="text-xl font-bold mb-2">上传源文件</h2>
+                <p className="text-sm text-slate-400 mb-6 text-center">仅支持包含十六进制颜色和 TRANSPARENT 字段的 CSV 文件</p>
+                
+                <label className="cursor-pointer relative overflow-hidden group">
+                  <span className="bg-slate-100 text-slate-700 font-medium py-3 px-8 rounded-full group-hover:bg-slate-200 transition-colors inline-block">
+                    选择 CSV 文件
+                  </span>
+                  <input 
+                    type="file" 
+                    accept=".csv" 
+                    onChange={handleFileUpload}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" 
+                  />
+                </label>
+                {originalFileName && (
+                  <p className="mt-4 text-sm text-green-600 font-medium bg-green-50 px-4 py-1 rounded-full">
+                    已选择: {originalFileName}
+                  </p>
+                )}
+              </div>
+
+              {/* 右侧：下载区 */}
+              <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-slate-100 flex flex-col items-center justify-center min-h-[250px] transition-all hover:shadow-md">
+                <div className="w-16 h-16 bg-gradient-to-tr from-yellow-100 to-red-100 text-red-500 rounded-full flex items-center justify-center mb-4 shadow-inner">
+                   <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                  </svg>
+                </div>
+                <h2 className="text-xl font-bold mb-2">下载镜像文件</h2>
+                <p className="text-sm text-slate-400 mb-6 text-center">生成完毕后点击下方按钮下载</p>
+                
+                <button 
+                  onClick={handleDownload}
+                  disabled={!mirroredData}
+                  className={`font-medium py-3 px-8 rounded-full transition-all transform hover:scale-105 active:scale-95 text-white ${
+                    mirroredData 
+                    ? 'bg-gradient-to-r from-pink-400 via-orange-400 to-yellow-400 shadow-md hover:shadow-lg cursor-pointer' 
+                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                  }`}
+                >
+                  保存镜像 CSV
+                </button>
+              </div>
+
+            </div>
+
+            {/* 下半部分：预览区 */}
+            <div className="w-full">
+              <div className="flex items-center justify-center mb-6">
+                <div className="h-px bg-slate-200 flex-1"></div>
+                <span className="px-4 text-slate-400 text-sm font-medium tracking-widest uppercase">图案预览区</span>
+                <div className="h-px bg-slate-200 flex-1"></div>
+              </div>
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <PreviewCanvas data={originalData} title="源图纸预览" />
+                <PreviewCanvas data={mirroredData} title="镜像后图纸预览" />
+              </div>
+            </div>
+
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
